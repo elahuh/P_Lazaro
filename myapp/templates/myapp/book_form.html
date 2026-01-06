@@ -1,0 +1,67 @@
+{% extends 'myapp/base.html' %}
+
+{% block title %}{{ view.action|default:"Add" }} Item{% endblock %}
+
+{% block content %}
+    <div class="container">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h2 class="card-title mb-3">{{ view.action|default:"Add" }} a Book to Your Collection</h2>
+
+                <!-- ENCTYPE IS CRITICAL FOR FILE UPLOADS -->
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        {{ form.title.label_tag }}
+                        {{ form.title }}
+                        {% if form.title.help_text %}<div class="form-text">{{ form.title.help_text }}</div>{% endif %}
+                        {{ form.title.errors }}
+                    </div>
+
+                    <div class="mb-3">
+                        {{ form.author.label_tag }}
+                        {{ form.author }}
+                        {{ form.author.errors }}
+                    </div>
+
+                    <div class="mb-3">
+                        {{ form.description.label_tag }}
+                        {{ form.description }}
+                        {{ form.description.errors }}
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            {{ form.published_date.label_tag }}
+                            {{ form.published_date }}
+                            {{ form.published_date.errors }}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            {{ form.isbn.label_tag }}
+                            {{ form.isbn }}
+                            {{ form.isbn.errors }}
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        {{ form.image.label_tag }}
+                        {{ form.image }}
+                        {{ form.image.errors }}
+                    </div>
+
+                    <div class="mb-3">
+                        {{ form.file.label_tag }}
+                        {{ form.file }}
+                        <div class="form-text">{{ form.file.help_text }}</div>
+                        {{ form.file.errors }}
+                    </div>
+
+                    <div class="mt-3">
+                        <button type="submit" class="btn btn-success me-2">Save to Shelf</button>
+                        <a href="{% url 'book_list' %}" class="btn btn-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+{% endblock %}

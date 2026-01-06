@@ -1,0 +1,46 @@
+{% extends 'myapp/base.html' %}
+
+{% block title %}Welcome - Research Center{% endblock %}
+
+{% block content %}
+    <section class="py-5 mb-4 bg-white rounded shadow-sm d-flex align-items-center">
+        <div class="row g-0 w-100 align-items-center">
+            <div class="col-lg-7 p-4">
+                <h1 class="display-5 mb-3">Welcome to the <strong>Research Center</strong></h1>
+                <p class="lead text-muted">A curated space for research items: add papers, methods, datasets, and notes to keep your work organized.</p>
+                <p>
+                    <a href="{% url 'book_create' %}" class="btn btn-primary btn-lg me-2"><i class="bi bi-plus-circle"></i> Add Research Item</a>
+                    <a href="{% url 'book_list' %}" class="btn btn-outline-secondary btn-lg"><i class="bi bi-list-ul"></i> Browse Research Library</a>
+                </p>
+            </div>
+            <div class="col-lg-5 p-3 text-center d-none d-lg-block">
+                <img src="/static/img/hero.svg" alt="Hero" class="hero-graphic">
+            </div>
+        </div>
+    </section>
+
+    {% if recent_books %}
+    <section class="mb-4">
+        <h3 class="mb-3">Recently added</h3>
+        <div class="row">
+            {% for book in recent_books %}
+            <div class="col-6 col-md-3 mb-3">
+                <div class="card h-100 shadow-sm">
+                    {% if book.image %}
+                    <img src="{{ book.image.url }}" class="card-img-top" alt="{{ book.title }}" style="height:140px;object-fit:cover;">
+                    {% else %}
+                    <div class="card-img-top bg-light d-flex align-items-center justify-content-center" style="height:140px;">
+                        <i class="bi bi-microscope" style="font-size:2rem;color:#6c757d"></i>
+                    </div>
+                    {% endif %}
+                    <div class="card-body py-2 px-3">
+                        <h6 class="card-title mb-1">{{ book.title|truncatechars:30 }}</h6>
+                        <p class="card-text text-muted small mb-0">{{ book.author|truncatechars:30 }}</p>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+{% endblock %}

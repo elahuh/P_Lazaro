@@ -1,0 +1,21 @@
+{
+  "name": "django_backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rmdelbarrio/django.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/rmdelbarrio/django/issues"
+  },
+  "homepage": "https://github.com/rmdelbarrio/django#readme"
+}

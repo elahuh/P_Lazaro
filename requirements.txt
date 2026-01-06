@@ -1,0 +1,5 @@
+Django>=6.0,<7.0
+PyMySQL
+python-dotenv
+Pillow
+django-bootstrap5

@@ -1,0 +1,17 @@
+{% extends 'myapp/base.html' %}
+
+{% block title %}Delete Book{% endblock %}
+
+{% block content %}
+    <div class="container">
+        <div class="card shadow-sm p-3">
+            <h2 class="mb-3 text-danger">Remove Book</h2>
+            <p>Are you sure you want to remove <strong>{{ object.title }}</strong> from your shelf? This action cannot be undone.</p>
+            <form method="post">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger me-2">Yes, remove</button>
+                <a href="{% url 'book_list' %}" class="btn btn-secondary">Cancel</a>
+            </form>
+        </div>
+    </div>
+{% endblock %}
