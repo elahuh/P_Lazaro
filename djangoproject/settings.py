@@ -78,34 +78,84 @@ WSGI_APPLICATION = 'djangoproject.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-# Database configuration
-# By default use SQLite for local development to avoid requiring mysqlclient on Windows.
-# To force MySQL, set the environment variable DB_ENGINE=mysql
-if os.getenv('DB_ENGINE', '').lower() == 'mysql':
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.mysql',
-            'NAME': os.getenv('DB_NAME', 'defaultdb'),
-            'USER': os.getenv('DB_USER', 'avnadmin'),
-            'PASSWORD': os.getenv('DB_PASSWORD', ''),
-            'HOST': os.getenv('DB_HOST', 'mysql-a3ae1e4-gbox-fd1d.d.aivencloud.com'),
-            'PORT': os.getenv('DB_PORT', '25538'),
-            'OPTIONS': {
-                'init_command': "SET default_storage_engine=InnoDB, sql_mode='STRICT_TRANS_TABLES'",
-                'charset': 'utf8mb4',
-                'ssl': {
-                    'ca': str(BASE_DIR / 'mysql_ssl.pem')
-                }
+# The project supports up to four configurable databases/backends. Configure
+# each database via environment variables. Supported engine names:
+#  - sqlite (or sqlite3)
+#  - mysql
+#  - postgres (or postgresql)
+# Examples: DB1_ENGINE=mysql, DB2_ENGINE=postgres
+
+def _engine_map(name: str) -> str:
+    n = (name or '').lower()
+    if n in ('sqlite', 'sqlite3'):
+        return 'django.db.backends.sqlite3'
+    if n in ('mysql', 'mariadb'):
+        return 'django.db.backends.mysql'
+    if n in ('postgres', 'postgresql', 'psycopg2'):
+        return 'django.db.backends.postgresql'
+    # default to sqlite
+    return 'django.db.backends.sqlite3'
+
+
+def _db_from_env(prefix: str):
+    # prefix: '', 'DB2', 'DB3', 'DB4'
+    p = prefix.upper() if prefix else 'DB'
+    engine_env = os.getenv(f'{p}_ENGINE') or os.getenv('DB_ENGINE')
+    engine = _engine_map(engine_env)
+
+    if engine == 'django.db.backends.sqlite3':
+        # For sqlite allow a file path or default to BASE_DIR/db.sqlite3 or DB_NAME
+        name = os.getenv(f'{p}_NAME') or os.getenv('DB_NAME')
+        if name:
+            # if name looks like a path, use it; otherwise put it under BASE_DIR
+            if name.endswith('.sqlite3') or os.path.isabs(name) or '/' in name or '\\' in name:
+                db_name = Path(name)
+            else:
+                db_name = BASE_DIR / name
+        else:
+            db_name = BASE_DIR / 'db.sqlite3'
+        return {
+            'ENGINE': engine,
+            'NAME': db_name,
+        }
+
+    # For SQL backends
+    name = os.getenv(f'{p}_NAME') or os.getenv('DB_NAME') or 'defaultdb'
+    user = os.getenv(f'{p}_USER') or os.getenv('DB_USER') or 'avnadmin'
+    password = os.getenv(f'{p}_PASSWORD') or os.getenv('DB_PASSWORD') or ''
+    host = os.getenv(f'{p}_HOST') or os.getenv('DB_HOST') or '127.0.0.1'
+    port = os.getenv(f'{p}_PORT') or os.getenv('DB_PORT') or ''
+    cfg = {
+        'ENGINE': engine,
+        'NAME': name,
+        'USER': user,
+        'PASSWORD': password,
+        'HOST': host,
+        'PORT': port,
+    }
+    # MySQL specific ssl option (Aiven)
+    if engine == 'django.db.backends.mysql':
+        cfg['OPTIONS'] = {
+            'init_command': "SET default_storage_engine=InnoDB, sql_mode='STRICT_TRANS_TABLES'",
+            'charset': 'utf8mb4',
+            'ssl': {
+                'ca': str(BASE_DIR / 'mysql_ssl.pem')
             }
         }
-    }
-else:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
-        }
-    }
+    return cfg
+
+
+# Build DATABASES for up to 4 DB slots (DB1/DB2/DB3/DB4). The primary db is
+# referenced as 'default'. For DB1 use prefix '' (DB env vars), others use DB2..DB4
+DATABASES = {}
+DATABASES['default'] = _db_from_env('')
+
+for i, pref in enumerate(('DB2', 'DB3', 'DB4'), start=2):
+    # include an alias only when a NAME or ENGINE is provided for that slot
+    name_key = f'{pref}_NAME'
+    engine_key = f'{pref}_ENGINE'
+    if os.getenv(name_key) or os.getenv(engine_key):
+        DATABASES[f'db{i}'] = _db_from_env(pref)
 
 
 # Password validation

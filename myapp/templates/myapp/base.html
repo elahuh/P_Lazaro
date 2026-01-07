@@ -61,11 +61,6 @@
                             <i class="bi bi-list-ul"></i> Research Library
                         </a>
                     </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'book_create' %}">
-                            <i class="bi bi-plus-circle"></i> Add Item
-                        </a>
-                    </li>
                 </ul>
             </div>
         </div>
@@ -153,6 +148,35 @@
             document.head.appendChild(style);
         });
     </script>
+        <!-- Toast container for success messages -->
+        <div aria-live="polite" aria-atomic="true" class="position-relative">
+            <div id="toast-container" class="toast-container position-fixed bottom-0 end-0 p-3"></div>
+        </div>
+        <script>
+                document.addEventListener('DOMContentLoaded', function(){
+                        // Turn success alerts into Bootstrap toasts for a less intrusive UX
+                        const successAlerts = document.querySelectorAll('.alert.alert-success');
+                        successAlerts.forEach(function(alert){
+                                const text = alert.textContent.trim();
+                                const toastHtml = `
+                                        <div class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+                                            <div class="toast-header">
+                                                <strong class="me-auto">Success</strong>
+                                                <small class="text-muted">now</small>
+                                                <button type="button" class="btn-close ms-2 mb-1" data-bs-dismiss="toast" aria-label="Close"></button>
+                                            </div>
+                                            <div class="toast-body">${text}</div>
+                                        </div>`;
+                                const container = document.getElementById('toast-container');
+                                container.insertAdjacentHTML('beforeend', toastHtml);
+                                const newToast = container.lastElementChild;
+                                const bsToast = new bootstrap.Toast(newToast, { delay: 4000 });
+                                bsToast.show();
+                                // remove the original alert to avoid duplicate messages
+                                try{ alert.remove(); } catch(e){}
+                        });
+                });
+        </script>
     
     <!-- Client-side upload validation -->
     <script src="{% static 'js/upload_validate.js' %}"></script>

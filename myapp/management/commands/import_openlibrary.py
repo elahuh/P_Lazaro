@@ -65,28 +65,64 @@ class Command(BaseCommand):
                 isbn_list = doc.get('isbn') or []
                 isbn = isbn_list[0] if isbn_list else ''
 
-                # Create Book entry
-                book = Book(title=title, author=author, description=(desc or ''), isbn=(isbn or ''))
-                # external URL back to Open Library (if available)
-                ol_key = doc.get('key')
-                if ol_key:
-                    # key can be like '/works/OL12345W' or '/books/OL12345M'
-                    book.external_url = OL_WORK_URL + ol_key
-                if pub_date:
-                    book.published_date = parse_date(pub_date)
+                # Check for existing book by title and author (simple heuristic)
+                existing = None
+                first_author = doc.get('author_name', [None])[0]
+                if first_author:
+                    existing = Book.objects.filter(title__iexact=title, author__icontains=first_author).first()
+                if existing:
+                    book = existing
+                    updated = False
+                    ol_key = doc.get('key')
+                    if ol_key and not book.external_url:
+                        book.external_url = OL_WORK_URL + ol_key
+                        updated = True
+                    if isbn and not book.isbn:
+                        book.isbn = isbn
+                        updated = True
+                    if desc and not book.description:
+                        book.description = desc
+                        updated = True
+                    if pub_date and not book.published_date:
+                        book.published_date = parse_date(pub_date)
+                        updated = True
+                    # Try to fetch cover image if missing
+                    cover_id = doc.get('cover_i')
+                    if cover_id and not book.image:
+                        try:
+                            cov = requests.get(COV_URL.format(cover_id=cover_id), timeout=10)
+                            cov.raise_for_status()
+                            name = os.path.basename(cov.url)
+                            book.image.save(name, ContentFile(cov.content), save=False)
+                            updated = True
+                        except Exception as e:
+                            self.stderr.write(f'Could not download cover for {title}: {e}')
+                    if updated:
+                        book.save()
+                        self.stdout.write(self.style.SUCCESS(f'Updated: {title}'))
+                    else:
+                        self.stdout.write(f'Skipped (exists): {title}')
+                else:
+                    # Create new Book entry
+                    book = Book(title=title, author=author, description=(desc or ''), isbn=(isbn or ''))
+                    # external URL back to Open Library (if available)
+                    ol_key = doc.get('key')
+                    if ol_key:
+                        # key can be like '/works/OL12345W' or '/books/OL12345M'
+                        book.external_url = OL_WORK_URL + ol_key
 
-                # Try to fetch cover image
-                cover_id = doc.get('cover_i')
-                if cover_id:
-                    try:
-                        cov = requests.get(COV_URL.format(cover_id=cover_id), timeout=10)
-                        cov.raise_for_status()
-                        name = os.path.basename(cov.url)
-                        book.image.save(name, ContentFile(cov.content), save=False)
-                    except Exception as e:
-                        self.stderr.write(f'Could not download cover for {title}: {e}')
+                    # Try to fetch cover image
+                    cover_id = doc.get('cover_i')
+                    if cover_id:
+                        try:
+                            cov = requests.get(COV_URL.format(cover_id=cover_id), timeout=10)
+                            cov.raise_for_status()
+                            name = os.path.basename(cov.url)
+                            book.image.save(name, ContentFile(cov.content), save=False)
+                        except Exception as e:
+                            self.stderr.write(f'Could not download cover for {title}: {e}')
 
-                book.save()
+                    book.save()
                 imported += 1
                 self.stdout.write(self.style.SUCCESS(f'Imported: {title} by {author}'))
 

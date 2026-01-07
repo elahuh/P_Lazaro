@@ -7,6 +7,14 @@
   --mint: #4dd0e1; /* mint */
   --muted: #6b7280;
   --card-bg: rgba(255,255,255,0.88);
+  /* Research Center palette (earthy, warm, neutral) */
+  --rc-primary: #6B5B4A; /* warm taupe */
+  --rc-primary-contrast: #F7F5F2; /* off-white */
+  --rc-secondary: #F4EEE8; /* soft cream */
+  --rc-accent: #2F4F3F; /* softened olive/forest */
+  --rc-muted: #7D7A75; /* muted text */
+  --rc-glass: rgba(244,238,232,0.64); /* translucent cream */
+  --rc-shadow: rgba(43,39,35,0.06);
 }
 body{
   background: linear-gradient(180deg,#fff7fb 0%, #ffffff 100%);
@@ -21,10 +29,10 @@ html, body { height: 100%; }
 body { display: flex; flex-direction: column; min-height: 100vh; }
 .navbar{ box-shadow: 0 6px 18px rgba(2,6,23,0.06); border: none }
 .navbar .navbar-brand img{ height:28px; margin-right:8px }
-.btn-primary{ background: linear-gradient(90deg,var(--lavender), var(--rose-1)); border: none; color:#fff }
-.btn-primary:hover{ transform: translateY(-1px); box-shadow: 0 8px 24px rgba(124,92,255,0.14) }
+.btn-primary{ background: linear-gradient(180deg,var(--rc-primary), #5a4838); border: none; color:var(--rc-primary-contrast); padding: .58rem .9rem; border-radius:12px; font-weight:600 }
+.btn-primary:hover{ transform: translateY(-2px); box-shadow: 0 12px 30px rgba(43,39,35,0.12) }
 .btn-outline-secondary{ border-radius: 12px; border-color: rgba(31,41,55,0.06); color:var(--muted) }
-.card{ border-radius:16px; overflow: hidden; background: var(--card-bg); backdrop-filter: blur(6px); }
+.card{ position: relative; border-radius:16px; overflow: hidden; background: var(--card-bg); backdrop-filter: blur(6px); }
 .card:hover{ transform: translateY(-8px); transition: transform .26s cubic-bezier(.2,.8,.2,1), box-shadow .26s; box-shadow: 0 18px 40px rgba(31,41,55,0.12) }
 .card.shadow-sm{ box-shadow: 0 10px 30px rgba(31,41,55,0.06) }
 .modal-header{ border-radius:10px 10px 0 0 }
@@ -59,6 +67,31 @@ footer{ background:transparent }
 /* Hero image */
 .hero-graphic{ max-width:100%; opacity:0.98; filter: drop-shadow(0 10px 30px rgba(124,92,255,0.12)); border-radius: 14px }
 
+/* Button system for Research Center look */
+.btn{ border-radius:12px; padding:.5rem .85rem; font-weight:600; letter-spacing: .01em; transition: transform .18s ease, box-shadow .18s ease, opacity .12s ease }
+.btn i[class^="bi"], .btn svg{ margin-right:.5rem; vertical-align:baseline; color:inherit; opacity:.95 }
+
+/* Primary button (solid warm taupe) */
+.btn-primary{ background: linear-gradient(180deg,var(--rc-primary), #5a4838); color:var(--rc-primary-contrast); border: none }
+.btn-primary:focus, .btn-primary:active{ box-shadow: 0 8px 24px rgba(43,39,35,0.12) }
+
+/* Pill variant for prominent CTAs */
+.btn-pill{ border-radius:999px; padding:.55rem 1.05rem }
+
+/* Glass / translucent button for secondary actions */
+.btn-glass{ background: var(--rc-glass); color:var(--rc-primary); border: 1px solid rgba(43,39,35,0.06); backdrop-filter: blur(4px) }
+.btn-glass:hover{ background: rgba(244,238,232,0.8); transform: translateY(-1px) }
+
+/* Ghost button (link-like, subtle) */
+.btn-ghost{ background: transparent; color:var(--rc-accent); border: 1px dashed rgba(47,79,63,0.08) }
+.btn-ghost:hover{ background: rgba(47,79,63,0.04) }
+
+/* Disabled look */
+.btn:disabled, .btn[disabled]{ opacity:.55; cursor:not-allowed }
+
+/* Small utility for thin outline links */
+.btn-linkish{ background: transparent; color:var(--rc-primary); text-decoration:underline; text-underline-offset:3px }
+
 /* small-screen tweaks */
 @media (max-width:767px){
   .navbar-brand{ font-size:1rem }
@@ -68,3 +101,64 @@ footer{ background:transparent }
 /* subtle float-in animation */
 @keyframes floatIn { from { opacity:0; transform: translateY(8px) } to { opacity:1; transform:none } }
 .animate-float{ animation: floatIn .36s ease both }
+
+/* Card action buttons: view / edit / delete modern styles */
+.btn-view{
+  background: transparent;
+  color: var(--rc-accent);
+  border: 1px solid rgba(47,79,63,0.08);
+  border-radius: 999px;
+  padding: .38rem .6rem;
+  box-shadow: none;
+}
+.btn-view:hover{ background: rgba(47,79,63,0.06); color: var(--rc-primary-contrast); transform: translateY(-2px); }
+
+.btn-edit{
+  background: linear-gradient(180deg,var(--rc-primary), #5a4838);
+  color: var(--rc-primary-contrast);
+  border: none;
+  border-radius: 999px;
+  padding: .36rem .7rem;
+  box-shadow: 0 8px 20px rgba(43,39,35,0.08);
+}
+.btn-edit:hover{ transform: translateY(-3px); box-shadow: 0 14px 30px rgba(43,39,35,0.12); }
+
+.btn-delete{
+  background: linear-gradient(180deg, rgba(239,68,68,0.12), rgba(239,68,68,0.08));
+  color: #b91c1c; /* deep red */
+  border: 1px solid rgba(185,28,28,0.12);
+  border-radius: 999px;
+  padding: .34rem .6rem;
+}
+.btn-delete:hover{ background: rgba(185,28,28,0.08); color: #fff; transform: translateY(-2px); box-shadow: 0 8px 20px rgba(185,28,28,0.08); }
+
+/* Small size adjustments for .btn-sm compatibility */
+.btn-sm.btn-view, .btn-sm.btn-edit, .btn-sm.btn-delete{ padding: .28rem .55rem; font-size: .85rem }
+
+/* Card action layout */
+.card-actions .action-info{ min-width:48px; text-align:left }
+.card-actions .action-buttons .btn{ min-width:38px; display:inline-flex; align-items:center; justify-content:center }
+.card-actions .action-buttons .btn i{ margin:0; font-size:1rem }
+.card-actions .action-buttons .btn:hover i{ transform: none }
+
+@media (max-width:767px){
+  .card-actions{ flex-direction:column; align-items:flex-start; gap:.5rem }
+  .card-actions .action-info{ order:2 }
+  .card-actions .action-buttons{ order:1 }
+}
+
+/* Navbar override to use Research Center palette instead of Bootstrap blue */
+.navbar.bg-primary{ background: linear-gradient(90deg,var(--rc-primary), #5a4838) !important; }
+.navbar-dark .navbar-brand, .navbar-dark .navbar-nav .nav-link{ color: var(--rc-primary-contrast) !important; }
+.navbar-dark .navbar-nav .nav-link:hover{ color: var(--rc-secondary) !important; }
+
+/* Ensure stretched-link does not block card buttons: raise buttons above the link */
+.card .stretched-link{ z-index: 0; }
+.card .card-body .btn{ position: relative; z-index: 5 }
+/* If a card uses an empty stretched-link, allow buttons to receive pointer events */
+.card .stretched-link{ pointer-events: auto }
+.card .card-body .btn{ pointer-events: auto }
+
+/* Small tweak: ensure link icon buttons keep our palette */
+.btn-outline-info{ color: var(--rc-accent); border-color: rgba(47,79,63,0.12); }
+.btn-outline-info:hover{ background: rgba(47,79,63,0.06); color: var(--rc-primary-contrast); }

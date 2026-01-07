@@ -10,12 +10,112 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 from django.db import transaction, models
 from .models import Book
+import requests
+import re
+import os
+from urllib.parse import urlparse
+from django.core.files.base import ContentFile
+from django.views.decorators.http import require_POST
+from django.shortcuts import HttpResponseRedirect
+
+
+def fetch_cover_from_url(url):
+    """Try to fetch a cover image from a URL by checking Open Graph tags or direct image links."""
+    try:
+        resp = requests.get(url, timeout=10, headers={'User-Agent': 'ResearchCenter/1.0'})
+        resp.raise_for_status()
+        html = resp.text
+
+        # Try Open Graph meta tag
+        m = re.search(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html, re.I)
+        if not m:
+            m = re.search(r'<meta[^>]+name=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html, re.I)
+        if not m:
+            m = re.search(r'<link[^>]+rel=["\']image_src["\'][^>]+href=["\']([^"\']+)["\']', html, re.I)
+
+        img_url = None
+        if m:
+            img_url = m.group(1)
+        else:
+            # As a fallback, check common cover image patterns (OpenLibrary cover URLs)
+            if 'covers.openlibrary.org' in url or 'openlibrary.org' in url:
+                # try to find cover image in page via regex for /b/id/NNN
+                m2 = re.search(r'(/b/id/\d+-L\.jpg)', html)
+                if m2:
+                    img_url = requests.compat.urljoin(resp.url, m2.group(1))
+
+        if not img_url:
+            return None, None
+
+        img_url = requests.compat.urljoin(resp.url, img_url)
+        img_resp = requests.get(img_url, timeout=10, headers={'User-Agent': 'ResearchCenter/1.0'})
+        img_resp.raise_for_status()
+        fname = os.path.basename(urlparse(img_resp.url).path) or 'cover.jpg'
+        return fname, img_resp.content
+    except Exception as e:
+        print(f"Could not fetch cover from {url}: {e}")
+        return None, None
+
+
+def parse_metadata_from_url(url):
+    """Return a dict with possible title and author by scraping common meta tags."""
+    try:
+        resp = requests.get(url, timeout=10, headers={'User-Agent': 'ResearchCenter/1.0'})
+        resp.raise_for_status()
+        html = resp.text
+        title = None
+        author = None
+        m = re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', html, re.I)
+        if m:
+            title = m.group(1).strip()
+        else:
+            m2 = re.search(r'<title>([^<]+)</title>', html, re.I)
+            if m2:
+                title = m2.group(1).strip()
+
+        m3 = re.search(r'<meta[^>]+name=["\']author["\'][^>]+content=["\']([^"\']+)["\']', html, re.I)
+        if m3:
+            author = m3.group(1).strip()
+
+        return {'title': title, 'author': author}
+    except Exception as e:
+        print(f"Could not parse metadata from {url}: {e}")
+        return {'title': None, 'author': None}
+
+
+@require_POST
+def add_via_url(request):
+    url = request.POST.get('external_url')
+    if not url:
+        messages.error(request, 'Please provide a valid URL.')
+        return redirect('home')
+
+    meta = parse_metadata_from_url(url)
+    title = meta.get('title') or url
+    author = meta.get('author') or 'Unknown'
+
+    # Create Book with minimal metadata
+    try:
+        book = Book.objects.create(title=title[:100], author=author[:100], description='', external_url=url)
+        # try to fetch cover
+        fname, data = fetch_cover_from_url(url)
+        if data:
+            try:
+                book.image.save(fname, ContentFile(data), save=True)
+            except Exception as e:
+                print(f'Failed saving cover for {url}: {e}')
+
+        messages.success(request, f'Item "{book.title}" added from URL')
+    except Exception as e:
+        messages.error(request, f'Error adding item from URL: {e}')
+
+    return redirect('book_list')
 
 # Custom form with better validation and widgets
 class BookForm(forms.ModelForm):
     class Meta:
         model = Book
-        fields = ['title', 'author', 'description', 'published_date', 'isbn', 'image', 'file']
+        fields = ['title', 'author', 'description', 'published_date', 'isbn', 'image', 'file', 'external_url']
         widgets = {
             'published_date': forms.DateInput(attrs={
                 'type': 'date',
@@ -39,6 +139,10 @@ class BookForm(forms.ModelForm):
                 'class': 'form-control',
                 'placeholder': 'Enter 13-digit ISBN'
             }),
+            'external_url': forms.URLInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'https://example.com/article-or-book'
+            }),
         }
         help_texts = {
             'published_date': 'Format: YYYY-MM-DD',
@@ -58,16 +162,37 @@ class BookForm(forms.ModelForm):
         }
 
     def clean_isbn(self):
-        isbn = self.cleaned_data.get('isbn', '').strip()
+        raw = self.cleaned_data.get('isbn')
+        isbn = (raw or '').strip()
         if isbn and len(isbn) != 13 and len(isbn) != 10:
             raise forms.ValidationError('ISBN must be 10 or 13 digits.')
-        return isbn
+        return isbn or None
 
     def clean_published_date(self):
         date = self.cleaned_data.get('published_date')
         if date and date > timezone.now().date():
             raise forms.ValidationError('Published date cannot be in the future.')
         return date
+
+    def clean_image(self):
+        image = self.cleaned_data.get('image')
+        if not image:
+            return None
+        # Validate content type
+        content_type = getattr(image, 'content_type', '')
+        allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp']
+        if content_type and content_type.lower() not in allowed:
+            raise forms.ValidationError('Unsupported image type. Allowed: PNG, JPEG, WEBP.')
+        # Validate file extension as fallback
+        name = getattr(image, 'name', '') or ''
+        if name:
+            ext = os.path.splitext(name)[1].lower()
+            if ext not in ['.png', '.jpg', '.jpeg', '.webp']:
+                raise forms.ValidationError('Unsupported image file extension. Allowed: .png, .jpg, .jpeg, .webp')
+        # Size limit (5MB)
+        if getattr(image, 'size', 0) > 5 * 1024 * 1024:
+            raise forms.ValidationError('Image file too large (max 5 MB).')
+        return image
 
 class HomePageView(TemplateView):
     model = Book
@@ -100,6 +225,8 @@ class BookDetailView(DetailView):
     model = Book
     template_name = 'myapp/book_detail.html'
     context_object_name = 'book'
+    slug_field = 'slug'
+    slug_url_kwarg = 'slug'
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -122,10 +249,30 @@ class BookCreateView(CreateView):
             with transaction.atomic():
                 if not form.cleaned_data.get('published_date'):
                     form.instance.published_date = timezone.now().date()
-                    print("✓ Set published_date to today")
+                    print("[OK] Set published_date to today")
                 
                 self.object = form.save()
-                print(f"✓ Book saved! ID: {self.object.id}, Title: '{self.object.title}'")
+                # Try fetching cover for update if needed (when editing)
+                external_upd = form.cleaned_data.get('external_url')
+                if external_upd and not self.object.image:
+                    fname_upd, data_upd = fetch_cover_from_url(external_upd)
+                    if data_upd:
+                        try:
+                            self.object.image.save(fname_upd, ContentFile(data_upd), save=True)
+                            print(f"[OK] Fetched cover from external URL for updated '{self.object.title}'")
+                        except Exception as e:
+                            print(f"[ERR] Failed saving fetched cover on update: {e}")
+                # If user provided an external_url but didn't upload an image, try to fetch a cover
+                external = form.cleaned_data.get('external_url')
+                if external and not self.object.image:
+                    fname, data = fetch_cover_from_url(external)
+                    if data:
+                        try:
+                            self.object.image.save(fname, ContentFile(data), save=True)
+                            print(f"[OK] Fetched cover from external URL for '{self.object.title}'")
+                        except Exception as e:
+                            print(f"[ERR] Failed saving fetched cover: {e}")
+                print(f"[OK] Book saved! ID: {self.object.id}, Title: '{self.object.title}'")
                 
                 messages.success(self.request, f'Item "{self.object.title}" was created successfully!')
                 
@@ -142,7 +289,7 @@ class BookCreateView(CreateView):
                 return super().form_valid(form)
                 
         except Exception as e:
-            print(f"✗ Error saving item: {e}")
+            print(f"[ERR] Error saving item: {e}")
             messages.error(self.request, f'Error saving item: {str(e)}')
 
             if self.request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -180,6 +327,8 @@ class BookUpdateView(UpdateView):
     form_class = BookForm
     template_name = 'myapp/book_form.html'
     success_url = reverse_lazy('book_list')
+    slug_field = 'slug'
+    slug_url_kwarg = 'slug'
 
     def form_valid(self, form):
         print("=== DEBUG: BookUpdateView.form_valid() called ===")
@@ -188,7 +337,7 @@ class BookUpdateView(UpdateView):
         try:
             with transaction.atomic():
                 self.object = form.save()
-                print(f"✓ Item updated! ID: {self.object.id}, Title: '{self.object.title}'")
+                print(f"[OK] Item updated! ID: {self.object.id}, Title: '{self.object.title}'")
                 
                 messages.success(self.request, f'Item "{self.object.title}" was updated successfully!')
                 
@@ -204,7 +353,7 @@ class BookUpdateView(UpdateView):
                 return super().form_valid(form)
                 
         except Exception as e:
-            print(f"✗ Error updating item: {e}")
+            print(f"[ERR] Error updating item: {e}")
             messages.error(self.request, f'Error updating item: {str(e)}')
 
             if self.request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -236,6 +385,8 @@ class BookDeleteView(DeleteView):
     model = Book
     template_name = 'myapp/book_confirm_delete.html'
     success_url = reverse_lazy('book_list')
+    slug_field = 'slug'
+    slug_url_kwarg = 'slug'
 
     def delete(self, request, *args, **kwargs):
         print("=== DEBUG: BookDeleteView.delete() called ===")
@@ -245,7 +396,7 @@ class BookDeleteView(DeleteView):
         try:
             with transaction.atomic():
                 self.object.delete()
-                print(f"✓ Item deleted! Title: '{book_title}'")
+                print(f"[OK] Item deleted! Title: '{book_title}'")
                 
                 messages.success(request, f'Item "{book_title}" was deleted successfully!')
                 
@@ -258,7 +409,7 @@ class BookDeleteView(DeleteView):
                 return super().delete(request, *args, **kwargs)
                 
         except Exception as e:
-            print(f"✗ Error deleting item: {e}")
+            print(f"[ERR] Error deleting item: {e}")
             messages.error(request, f'Error deleting item: {str(e)}')
 
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -284,7 +435,8 @@ def get_book_data(request, pk):
                     'description': book.description or '',
                     'published_date': book.published_date.strftime('%Y-%m-%d') if book.published_date else '',
                     'isbn': book.isbn or '',
-                    'image_url': book.image.url if book.image else ''
+                    'image_url': book.image.url if book.image else '',
+                    'external_url': book.external_url or ''
                 }
             }
             return JsonResponse(data)
@@ -294,5 +446,3 @@ def get_book_data(request, pk):
                 'error': str(e)
             }, status=500)
     return JsonResponse({'error': 'Invalid method'}, status=405)
-
-from django.db import models
